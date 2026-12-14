@@ -43,6 +43,17 @@ const consentBtn = el('consent-accept');
 const consentNote = el('consent-note');
 const emojiRow = el('emoji-row');
 const emojiBtns = [...emojiRow.querySelectorAll('.emoji')];
+const tourEl = el('tour');
+const tourHole = el('tour-hole');
+const tourCard = tourEl.querySelector('.tour-card');
+const tourTitle = el('tour-title');
+const tourBody = el('tour-body');
+const tourNext = el('tour-next');
+const tourSkip = el('tour-skip');
+const tourDots = el('tour-dots');
+const tourReplay = el('tour-replay');
+const hudEl = el('hud');
+const controlsEl = el('controls');
 
 let detector = null;
 let stream = null;
@@ -828,6 +839,150 @@ video.addEventListener('loadedmetadata', layoutFrame);
 // in-app browser resizing), which would leave the mask layer misaligned.
 new ResizeObserver(layoutFrame).observe(viewEl);
 
+// ---------- first-run tour ----------
+// Four short steps that point at the real controls, so the first photo is not
+// taken before the user knows what the blocks and the count mean.
+const TOUR_KEY = 'faceblock.tour';
+
+const TOUR_STEPS = [
+  {
+    title: 'The preview is live',
+    body: 'Nothing is saved until you press the shutter. Point the camera at the scene.',
+  },
+  {
+    target: '#hud .pill.mono',
+    title: 'Faces get covered',
+    body: 'Anything it takes to be a face is blocked straight away. The number at the top is how many it found.',
+  },
+  {
+    target: '#shutter',
+    round: true,
+    title: 'Check, then press',
+    body: 'The shutter captures the picture at that moment. Press it only when the blocks cover every face.',
+  },
+  {
+    target: '#settings-btn',
+    title: 'Make it fit',
+    body: 'Settings picks the block shape and how strict detection is.',
+  },
+  {
+    target: '#power',
+    title: 'Stop the camera',
+    body: 'The power button turns the camera off without leaving the page.',
+  },
+];
+
+let tourIndex = 0;
+
+function tourPlace() {
+  const step = TOUR_STEPS[tourIndex];
+  const node = step.target ? document.querySelector(step.target) : null;
+  const pad = 10;
+  const rect = node
+    ? node.getBoundingClientRect()
+    : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+
+  tourHole.style.left = `${rect.left - pad}px`;
+  tourHole.style.top = `${rect.top - pad}px`;
+  tourHole.style.width = `${rect.width + pad * 2}px`;
+  tourHole.style.height = `${rect.height + pad * 2}px`;
+  tourHole.style.borderRadius = step.round ? '999px' : '18px';
+
+  // The card sits next to the thing it is talking about, never at the far end
+  // of the screen: above the target if there is room, otherwise below it, and
+  // always clear of the top and bottom bars.
+  const controls = controlsEl.getBoundingClientRect();
+  const hud = hudEl.getBoundingClientRect();
+  const gap = 18;
+  const limitTop = hud.bottom + 14;
+  const limitBottom = Math.min(innerHeight, controls.top) - 14;
+  const cardH = tourCard.offsetHeight;
+  const roomAbove = rect.top - limitTop;
+  const roomBelow = limitBottom - rect.bottom;
+
+  let top;
+  if (!node) {
+    top = limitBottom - cardH;
+  } else if (roomAbove >= cardH + gap) {
+    top = rect.top - gap - cardH;
+  } else if (roomBelow >= cardH + gap) {
+    top = rect.bottom + gap;
+  } else {
+    top = roomAbove > roomBelow ? limitTop : limitBottom - cardH;
+  }
+  tourCard.style.bottom = 'auto';
+  tourCard.style.top = `${Math.round(Math.max(limitTop, Math.min(top, limitBottom - cardH)))}px`;
+}
+
+function tourRender() {
+  const step = TOUR_STEPS[tourIndex];
+  tourTitle.textContent = step.title;
+  tourBody.textContent = step.body;
+  const last = tourIndex === TOUR_STEPS.length - 1;
+  tourNext.textContent = last ? 'Got it' : 'Next';
+  tourSkip.hidden = last;
+  tourDots.replaceChildren(
+    ...TOUR_STEPS.map((_, i) => {
+      const dot = document.createElement('span');
+      dot.className = i === tourIndex ? 'tour-dot on' : 'tour-dot';
+      return dot;
+    }),
+  );
+  tourPlace();
+}
+
+function startTour() {
+  tourIndex = 0;
+  tourEl.hidden = false;
+  tourRender();
+  // The stage can settle while the camera starts; keep the hole on its target.
+  window.addEventListener('resize', tourPlace);
+  window.addEventListener('orientationchange', tourPlace);
+  tourNext.focus({ preventScroll: true });
+}
+
+function endTour() {
+  tourEl.hidden = true;
+  window.removeEventListener('resize', tourPlace);
+  window.removeEventListener('orientationchange', tourPlace);
+  try {
+    localStorage.setItem(TOUR_KEY, '1');
+  } catch {
+    /* private mode: the tour simply shows again next time */
+  }
+}
+
+function shouldTour() {
+  try {
+    return localStorage.getItem(TOUR_KEY) !== '1';
+  } catch {
+    return true;
+  }
+}
+
+tourNext.addEventListener('click', () => {
+  if (tourIndex < TOUR_STEPS.length - 1) {
+    tourIndex += 1;
+    tourRender();
+    return;
+  }
+  endTour();
+});
+tourSkip.addEventListener('click', endTour);
+tourReplay.addEventListener('click', () => {
+  settingsPanel.hidden = true;
+  startTour();
+});
+window.addEventListener('keydown', (e) => {
+  if (tourEl.hidden) return;
+  if (e.key === 'Escape') {
+    endTour();
+  } else if (e.key === 'Enter' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    tourNext.click();
+  }
+});
+
 // First run: two points the user has to actually read. The button stays
 // disabled while a short countdown runs, so it cannot be dismissed blind.
 const CONSENT_KEY = 'faceblock.consent';
@@ -876,11 +1031,13 @@ function showConsent() {
     recordConsent();
     consentEl.hidden = true;
     start();
+    if (shouldTour()) startTour();
   });
 }
 
 if (hasConsent()) {
   start();
+  if (shouldTour()) startTour();
 } else {
   showConsent();
 }

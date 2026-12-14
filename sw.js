@@ -1,7 +1,7 @@
 // Offline shell. The app is useless without its detector and model, so those
 // are cached on install: after the first visit it opens and works with no
 // network at all, which is also the only way to be sure nothing is uploaded.
-const VERSION = 'faceblock-v3';
+const VERSION = 'faceblock-v5';
 const SHELL = [
   './',
   './index.html',

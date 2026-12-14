@@ -130,7 +130,21 @@
       <button class="emoji" data-emoji="🟠">🟠</button>
     </div>
 
+    <button id="tour-replay" class="ghost">How it works</button>
     <button id="settings-close" class="primary">Done</button>
+  </div>
+</section>
+
+<section id="tour" hidden>
+  <div id="tour-hole"></div>
+  <div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <div id="tour-dots" class="tour-dots" aria-hidden="true"></div>
+    <h2 id="tour-title"></h2>
+    <p id="tour-body"></p>
+    <div class="tour-actions">
+      <button id="tour-skip" class="ghost">Skip</button>
+      <button id="tour-next" class="primary">Next</button>
+    </div>
   </div>
 </section>
 
